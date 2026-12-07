@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+
+- Updated `ws` (used by discord.js for the Discord gateway connection) from 8.22.0 to 8.23.1, which fixes a memory exhaustion denial of service through unbounded automatic pong responses ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)).
+
 ## [1.7.0] - 2026-11-06
 
 ### Added
