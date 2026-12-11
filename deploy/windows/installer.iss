@@ -179,7 +179,7 @@ begin
   if Result = '' then
     Result := ReadEnvValue(Key);
   if Result = '' then
-    Result := Fallback;
+    Result := Default;
 end;
 
 function IsDigits(const S: String): Boolean;
