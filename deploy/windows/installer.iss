@@ -179,7 +179,7 @@ begin
   if Result = '' then
     Result := ReadEnvValue(Key);
   if Result = '' then
-    Result := Default;
+    Result := Fallback;
 end;
 
 function IsDigits(const S: String): Boolean;
@@ -369,9 +369,47 @@ begin
     Result := Result + NewLine + NewLine + 'Node.js {#NodeVersion} will be downloaded and installed first.';
 end;
 
+{ True for a line of .env that WriteEnvFile writes itself (with or without "export "), and for the installer's own
+  header; every other line (ADMIN_PORT, UPDATE_NOTIFY, SESSION_SUMMARY_DIR, comments, ...) is kept on upgrades. }
+function IsManagedLine(const Line: String): Boolean;
+var
+  Keys: TArrayOfString;
+  I: Integer;
+  L: String;
+begin
+  Result := False;
+  L := Trim(Line);
+  if Pos('export ', L) = 1 then
+    L := Trim(Copy(L, 8, MaxInt));
+  if Pos('# Written by the installer.', L) = 1 then
+  begin
+    Result := True;
+    Exit;
+  end;
+  SetArrayLength(Keys, 11);
+  Keys[0] := 'DISCORD_TOKEN'; Keys[1] := 'DISCORD_CLIENT_ID'; Keys[2] := 'DISCORD_GUILD_ID'; Keys[3] := 'FOUNDRY_URL';
+  Keys[4] := 'FOUNDRY_DATA_PATH'; Keys[5] := 'FOUNDRY_APP_PATH'; Keys[6] := 'BOT_DATA_DIR'; Keys[7] := 'POLL_INTERVAL_SECONDS';
+  Keys[8] := 'DOWN_AFTER_FAILURES'; Keys[9] := 'TIMEZONE'; Keys[10] := 'LOG_LEVEL';
+  for I := 0 to GetArrayLength(Keys) - 1 do
+    if (Pos(Keys[I] + '=', L) = 1) or (Pos(Keys[I] + ' =', L) = 1) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ The value of Key in the existing .env, or Fallback when it has none. }
+function EnvValueOr(const Key, Fallback: String): String;
+begin
+  Result := ReadEnvValue(Key);
+  if Result = '' then
+    Result := Fallback;
+end;
+
 procedure WriteEnvFile;
 var
-  Lines: TArrayOfString;
+  Lines, Old: TArrayOfString;
+  I, N: Integer;
   Tz: String;
 begin
   Tz := Trim(FoundryPage.Values[2]);
@@ -380,8 +418,10 @@ begin
     if (NodeExe = '') or not RunCapture('"' + NodeExe + '" -p "Intl.DateTimeFormat().resolvedOptions().timeZone"', Tz) or (Tz = '') then
       Tz := 'UTC';
   end;
+  if not LoadStringsFromFile(EnvFile, Old) then
+    SetArrayLength(Old, 0);
   ForceDirectories(ConfigDir + '\data');
-  SetArrayLength(Lines, 12);
+  SetArrayLength(Lines, 12 + GetArrayLength(Old));
   Lines[0] := '# Written by the installer. Edit, then stop and start the "{#TaskName}" task in Task Scheduler.';
   Lines[1] := 'DISCORD_TOKEN=' + Trim(DiscordPage.Values[0]);
   Lines[2] := 'DISCORD_CLIENT_ID=' + Trim(DiscordPage.Values[1]);
@@ -391,9 +431,18 @@ begin
   Lines[6] := 'FOUNDRY_APP_PATH=' + ReadEnvValue('FOUNDRY_APP_PATH');
   Lines[7] := 'BOT_DATA_DIR=' + ConfigDir + '\data';
   Lines[8] := 'POLL_INTERVAL_SECONDS=' + Trim(FoundryPage.Values[3]);
-  Lines[9] := 'DOWN_AFTER_FAILURES=2';
+  Lines[9] := 'DOWN_AFTER_FAILURES=' + EnvValueOr('DOWN_AFTER_FAILURES', '2');
   Lines[10] := 'TIMEZONE=' + Tz;
-  Lines[11] := 'LOG_LEVEL=info';
+  Lines[11] := 'LOG_LEVEL=' + EnvValueOr('LOG_LEVEL', 'info');
+  { Every other line of the existing file is kept as it is, so an upgrade never drops a setting. }
+  N := 12;
+  for I := 0 to GetArrayLength(Old) - 1 do
+    if not IsManagedLine(Old[I]) then
+    begin
+      Lines[N] := Old[I];
+      N := N + 1;
+    end;
+  SetArrayLength(Lines, N);
   if not SaveStringsToFile(EnvFile, Lines, False) then
     SuppressibleMsgBox('Could not write ' + EnvFile, mbError, MB_OK, IDOK);
 end;

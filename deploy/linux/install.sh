@@ -476,7 +476,18 @@ fi
 # Root writes .env and hands data/ to the bot's account: never through a symlink someone put there.
 [[ ! -L "$INSTALL_DIR/.env" ]] || die "$INSTALL_DIR/.env is a symlink; remove it (or replace it with the real file) and run the installer again."
 [[ ! -L "$INSTALL_DIR/data" ]] || die "$INSTALL_DIR/data is a symlink; replace it with the real folder and run the installer again."
+# The keys the installer manages are written from the answers above; every other line of an existing .env
+# (ADMIN_PORT, UPDATE_NOTIFY, SESSION_SUMMARY_DIR, comments, ...) is kept as it is, so an upgrade never drops a
+# setting. DOWN_AFTER_FAILURES and LOG_LEVEL keep their value and get a default only when missing.
+MANAGED='^(export[[:space:]]+)?(DISCORD_TOKEN|DISCORD_CLIENT_ID|DISCORD_GUILD_ID|FOUNDRY_URL|FOUNDRY_DATA_PATH|FOUNDRY_APP_PATH|BOT_DATA_DIR|POLL_INTERVAL_SECONDS|TIMEZONE)[[:space:]]*='
+KEPT=""
+if [[ -f "$INSTALL_DIR/.env" ]]; then
+  KEPT="$(grep -Ev "$MANAGED" "$INSTALL_DIR/.env" | grep -v '^# Written by deploy/linux/install.sh' || true)"
+fi
+grep -Eq '^(export[[:space:]]+)?DOWN_AFTER_FAILURES[[:space:]]*=' <<<"$KEPT" || KEPT="${KEPT:+$KEPT$'\n'}DOWN_AFTER_FAILURES=2"
+grep -Eq '^(export[[:space:]]+)?LOG_LEVEL[[:space:]]*=' <<<"$KEPT" || KEPT="${KEPT:+$KEPT$'\n'}LOG_LEVEL=info"
 umask 077
+rm -f "$INSTALL_DIR/.env.new"
 {
   echo "# Written by deploy/linux/install.sh on $(date -Is). Edit and run: sudo systemctl restart $SERVICE"
   echo "DISCORD_TOKEN=$TOKEN"
@@ -487,10 +498,10 @@ umask 077
   echo "FOUNDRY_APP_PATH=$APP_PATH"
   echo "BOT_DATA_DIR=./data"
   echo "POLL_INTERVAL_SECONDS=$INTERVAL"
-  echo "DOWN_AFTER_FAILURES=2"
   echo "TIMEZONE=$TIMEZONE"
-  echo "LOG_LEVEL=info"
-} > "$INSTALL_DIR/.env"
+  printf '%s\n' "$KEPT"
+} > "$INSTALL_DIR/.env.new"
+mv -f "$INSTALL_DIR/.env.new" "$INSTALL_DIR/.env"
 umask 022
 mkdir -p "$INSTALL_DIR/data"
 chown -h "$RUN_USER" "$INSTALL_DIR/data" "$INSTALL_DIR/.env"

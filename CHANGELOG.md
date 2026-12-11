@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Running the installer again (Linux `install.sh`, the Windows setup, or an upgrade by hand) no longer drops settings from `.env` that it does not ask about, such as `ADMIN_PORT`, `UPDATE_NOTIFY`, `SESSION_SUMMARY_DIR` or `ADMIN_HOSTS`, or your comments: it writes the settings it asks about and keeps every other line. `LOG_LEVEL` and `DOWN_AFTER_FAILURES` also keep their value instead of going back to the default.
+
 ### Security
 
 - Updated `ws` (used by discord.js for the Discord gateway connection) from 8.22.0 to 8.23.1, which fixes a memory exhaustion denial of service through unbounded automatic pong responses ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)).

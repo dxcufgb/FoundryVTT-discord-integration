@@ -138,10 +138,20 @@ jobs:
           sleep 5
           sudo journalctl -u foundryvtt-discord-bot --no-pager | tail -n 20
           sudo journalctl -u foundryvtt-discord-bot --no-pager | grep -q 'Foundry VTT Discord integration starting'
-      - name: Re-run as an upgrade (keeps the configuration)
+      - name: Re-run as an upgrade (keeps the configuration, including lines the installer does not manage)
         run: |
+          E=/opt/foundryvtt-discord-integration/.env
+          printf '%s\n' '# my note' 'ADMIN_PORT=8443' 'UPDATE_NOTIFY=owner' | sudo tee -a "$E" >/dev/null
+          sudo sed -i 's/^LOG_LEVEL=.*/LOG_LEVEL=debug/' "$E"
           sudo env "PATH=$PATH" ./deploy/linux/install.sh --non-interactive --no-start --dir /opt/foundryvtt-discord-integration --user "$USER"
-          sudo grep -q '^DISCORD_GUILD_ID=987654321098765432$' /opt/foundryvtt-discord-integration/.env
+          sudo grep -q '^DISCORD_GUILD_ID=987654321098765432$' "$E"
+          sudo grep -qx '# my note' "$E"
+          sudo grep -qx 'ADMIN_PORT=8443' "$E"
+          sudo grep -qx 'UPDATE_NOTIFY=owner' "$E"
+          sudo grep -qx 'LOG_LEVEL=debug' "$E"
+          test "$(sudo grep -c '^DISCORD_TOKEN=' "$E")" = 1
+          test "$(sudo grep -c '^LOG_LEVEL=' "$E")" = 1
+          test "$(sudo stat -c %a "$E")" = "600"
       - name: Re-run interactively on a pseudo-terminal, accepting every default
         # Regression test: answering the hidden token prompt with Enter must keep the stored token, not end the script.
         # Press Enter once a second until the installer exits: newlines sent all at once can be used up before the
@@ -328,9 +338,14 @@ jobs:
         # uninstall below is the one under test.
         shell: pwsh
         run: |
+          $envFile = "$env:ProgramData\FoundryVTT Discord integration\.env"
+          Add-Content -Path $envFile -Value "ADMIN_HOSTS=bot.example.com"
           $setup = Get-ChildItem dist\*-setup.exe | Select-Object -First 1
           $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=setup2.log' -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content setup2.log | Select-Object -Last 40; throw "setup exited with $($p.ExitCode)" }
+          # A silent upgrade keeps the lines of .env it does not manage, and writes each managed key once.
+          if (-not (Select-String -Path $envFile -Pattern '^ADMIN_HOSTS=bot\.example\.com$' -Quiet)) { throw "the upgrade dropped ADMIN_HOSTS from .env" }
+          if (@(Select-String -Path $envFile -Pattern '^DISCORD_TOKEN=').Count -ne 1) { throw "DISCORD_TOKEN is not in .env exactly once" }
           if (-not (Get-ScheduledTask -TaskName "FoundryVTT Discord integration update" -ErrorAction SilentlyContinue)) { throw "the upgrade dropped the update task" }
           if (-not (Select-String -Path setup2.log -Pattern 'Automatic updates currently on: 1' -Quiet)) { throw "setup did not see the update task" }
           Stop-ScheduledTask -TaskName "FoundryVTT Discord integration" -ErrorAction SilentlyContinue
