@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- Running the installer again (Linux `install.sh`, the Windows setup, or an upgrade by hand) no longer drops settings from `.env` that it does not ask about, such as `ADMIN_PORT`, `UPDATE_NOTIFY`, `SESSION_SUMMARY_DIR` or `ADMIN_HOSTS`, or your comments: it writes the settings it asks about and keeps every other line. `LOG_LEVEL` and `DOWN_AFTER_FAILURES` also keep their value instead of going back to the default.
+- Running the installer again (Linux `install.sh`, the Windows setup, or an upgrade by hand) no longer drops settings from `.env` that it does not ask about, such as `ADMIN_PORT`, `UPDATE_NOTIFY`, `SESSION_SUMMARY_DIR` or `ADMIN_HOSTS`, or your comments: it writes the settings it asks about and keeps every other line. `LOG_LEVEL` and `DOWN_AFTER_FAILURES` also keep their value instead of going back to the default. The installers now read `.env` the way the bot does (spaces around the name, `export`, the last line wins), so a line such as `  FOUNDRY_URL = ...` or `export LOG_LEVEL=debug` is neither lost nor left behind next to the new value.
 
 ### Security
 

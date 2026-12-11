@@ -149,7 +149,26 @@ begin
   Log('Node.js at ' + Exe + ', major version "' + Major + '", acceptable: ' + IntToStr(Integer(Result)));
 end;
 
-{ Read KEY=value from an existing .env (upgrade); empty string if absent. }
+{ The key of a KEY=value line of .env, read as the bot reads it (src/config.js parseEnv): trimmed, without a leading
+  "export" and the spaces or tabs after it; empty for comments, blank lines and lines without "=". }
+function EnvKeyOf(const Line: String): String;
+var
+  L: String;
+  P: Integer;
+begin
+  Result := '';
+  L := Trim(Line);
+  if (L = '') or (L[1] = '#') then
+    Exit;
+  P := Pos('=', L);
+  if P = 0 then
+    Exit;
+  Result := Trim(Copy(L, 1, P - 1));
+  if (Pos('export ', Result) = 1) or (Pos('export' + #9, Result) = 1) then
+    Result := Trim(Copy(Result, 8, MaxInt));
+end;
+
+{ Read KEY=value from an existing .env (upgrade); empty string if absent. Like the bot, the last assignment wins. }
 function ReadEnvValue(const Key: String): String;
 var
   Lines: TArrayOfString;
@@ -160,16 +179,14 @@ begin
   if not LoadStringsFromFile(EnvFile, Lines) then
     Exit;
   for I := 0 to GetArrayLength(Lines) - 1 do
-  begin
-    Line := Trim(Lines[I]);
-    if Pos(Key + '=', Line) = 1 then
+    if EnvKeyOf(Lines[I]) = Key then
     begin
-      Result := Copy(Line, Length(Key) + 2, MaxInt);
-      if (Length(Result) >= 2) and (Result[1] = '"') and (Result[Length(Result)] = '"') then
+      Line := Trim(Lines[I]);
+      Result := Trim(Copy(Line, Pos('=', Line) + 1, MaxInt));
+      if (Length(Result) >= 2) and (((Result[1] = '"') and (Result[Length(Result)] = '"')) or
+          ((Result[1] = #39) and (Result[Length(Result)] = #39))) then
         Result := Copy(Result, 2, Length(Result) - 2);
-      Exit;
     end;
-  end;
 end;
 
 { Command-line parameter, then existing .env, then default. }
@@ -369,41 +386,45 @@ begin
     Result := Result + NewLine + NewLine + 'Node.js {#NodeVersion} will be downloaded and installed first.';
 end;
 
-{ True for a line of .env that WriteEnvFile writes itself (with or without "export "), and for the installer's own
-  header; every other line (ADMIN_PORT, UPDATE_NOTIFY, SESSION_SUMMARY_DIR, comments, ...) is kept on upgrades. }
+{ True for a line of .env that WriteEnvFile writes itself (in any form the bot reads), and for the installer's own
+  header; every other line (ADMIN_PORT, UPDATE_NOTIFY, SESSION_SUMMARY_DIR, DOWN_AFTER_FAILURES, LOG_LEVEL, comments, ...)
+  is kept as it is on upgrades. }
 function IsManagedLine(const Line: String): Boolean;
 var
   Keys: TArrayOfString;
   I: Integer;
-  L: String;
+  Key: String;
 begin
-  Result := False;
-  L := Trim(Line);
-  if Pos('export ', L) = 1 then
-    L := Trim(Copy(L, 8, MaxInt));
-  if Pos('# Written by the installer.', L) = 1 then
-  begin
-    Result := True;
+  Result := Pos('# Written by the installer.', Trim(Line)) = 1;
+  if Result then
     Exit;
-  end;
-  SetArrayLength(Keys, 11);
+  Key := EnvKeyOf(Line);
+  if Key = '' then
+    Exit;
+  SetArrayLength(Keys, 9);
   Keys[0] := 'DISCORD_TOKEN'; Keys[1] := 'DISCORD_CLIENT_ID'; Keys[2] := 'DISCORD_GUILD_ID'; Keys[3] := 'FOUNDRY_URL';
   Keys[4] := 'FOUNDRY_DATA_PATH'; Keys[5] := 'FOUNDRY_APP_PATH'; Keys[6] := 'BOT_DATA_DIR'; Keys[7] := 'POLL_INTERVAL_SECONDS';
-  Keys[8] := 'DOWN_AFTER_FAILURES'; Keys[9] := 'TIMEZONE'; Keys[10] := 'LOG_LEVEL';
+  Keys[8] := 'TIMEZONE';
   for I := 0 to GetArrayLength(Keys) - 1 do
-    if (Pos(Keys[I] + '=', L) = 1) or (Pos(Keys[I] + ' =', L) = 1) then
+    if Key = Keys[I] then
     begin
       Result := True;
       Exit;
     end;
 end;
 
-{ The value of Key in the existing .env, or Fallback when it has none. }
-function EnvValueOr(const Key, Fallback: String): String;
+{ True when the existing .env sets Key. }
+function EnvHasKey(const Old: TArrayOfString; const Key: String): Boolean;
+var
+  I: Integer;
 begin
-  Result := ReadEnvValue(Key);
-  if Result = '' then
-    Result := Fallback;
+  Result := False;
+  for I := 0 to GetArrayLength(Old) - 1 do
+    if EnvKeyOf(Old[I]) = Key then
+    begin
+      Result := True;
+      Exit;
+    end;
 end;
 
 procedure WriteEnvFile;
@@ -431,11 +452,20 @@ begin
   Lines[6] := 'FOUNDRY_APP_PATH=' + ReadEnvValue('FOUNDRY_APP_PATH');
   Lines[7] := 'BOT_DATA_DIR=' + ConfigDir + '\data';
   Lines[8] := 'POLL_INTERVAL_SECONDS=' + Trim(FoundryPage.Values[3]);
-  Lines[9] := 'DOWN_AFTER_FAILURES=' + EnvValueOr('DOWN_AFTER_FAILURES', '2');
-  Lines[10] := 'TIMEZONE=' + Tz;
-  Lines[11] := 'LOG_LEVEL=' + EnvValueOr('LOG_LEVEL', 'info');
+  Lines[9] := 'TIMEZONE=' + Tz;
+  N := 10;
+  { DOWN_AFTER_FAILURES and LOG_LEVEL keep their line as it is and get a default only when missing. }
+  if not EnvHasKey(Old, 'DOWN_AFTER_FAILURES') then
+  begin
+    Lines[N] := 'DOWN_AFTER_FAILURES=2';
+    N := N + 1;
+  end;
+  if not EnvHasKey(Old, 'LOG_LEVEL') then
+  begin
+    Lines[N] := 'LOG_LEVEL=info';
+    N := N + 1;
+  end;
   { Every other line of the existing file is kept as it is, so an upgrade never drops a setting. }
-  N := 12;
   for I := 0 to GetArrayLength(Old) - 1 do
     if not IsManagedLine(Old[I]) then
     begin
