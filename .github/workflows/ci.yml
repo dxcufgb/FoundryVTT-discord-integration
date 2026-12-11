@@ -138,10 +138,24 @@ jobs:
           sleep 5
           sudo journalctl -u foundryvtt-discord-bot --no-pager | tail -n 20
           sudo journalctl -u foundryvtt-discord-bot --no-pager | grep -q 'Foundry VTT Discord integration starting'
-      - name: Re-run as an upgrade (keeps the configuration)
+      - name: Re-run as an upgrade (keeps the configuration, including lines the installer does not manage)
         run: |
+          E=/opt/foundryvtt-discord-integration/.env
+          # Forms the bot also reads: an indented managed key (the last one wins, so the installer reads it and
+          # writes it once) and "export KEY = value" for a kept setting.
+          printf '%s\n' '# my note' 'ADMIN_PORT=8443' 'UPDATE_NOTIFY=owner' '  POLL_INTERVAL_SECONDS =45' | sudo tee -a "$E" >/dev/null
+          sudo sed -i 's/^LOG_LEVEL=.*/export LOG_LEVEL = debug/' "$E"
           sudo env "PATH=$PATH" ./deploy/linux/install.sh --non-interactive --no-start --dir /opt/foundryvtt-discord-integration --user "$USER"
-          sudo grep -q '^DISCORD_GUILD_ID=987654321098765432$' /opt/foundryvtt-discord-integration/.env
+          sudo grep -q '^DISCORD_GUILD_ID=987654321098765432$' "$E"
+          sudo grep -qx '# my note' "$E"
+          sudo grep -qx 'ADMIN_PORT=8443' "$E"
+          sudo grep -qx 'UPDATE_NOTIFY=owner' "$E"
+          sudo grep -qx 'export LOG_LEVEL = debug' "$E"
+          sudo grep -qx 'POLL_INTERVAL_SECONDS=45' "$E"
+          test "$(sudo grep -c '^DISCORD_TOKEN=' "$E")" = 1
+          test "$(sudo grep -Ec '^[[:space:]]*(export[[:space:]]+)?LOG_LEVEL[[:space:]]*=' "$E")" = 1
+          test "$(sudo grep -Ec '^[[:space:]]*(export[[:space:]]+)?POLL_INTERVAL_SECONDS[[:space:]]*=' "$E")" = 1
+          test "$(sudo stat -c %a "$E")" = "600"
       - name: Re-run interactively on a pseudo-terminal, accepting every default
         # Regression test: answering the hidden token prompt with Enter must keep the stored token, not end the script.
         # Press Enter once a second until the installer exits: newlines sent all at once can be used up before the
@@ -328,9 +342,20 @@ jobs:
         # uninstall below is the one under test.
         shell: pwsh
         run: |
+          $envFile = "$env:ProgramData\FoundryVTT Discord integration\.env"
+          # Forms the bot also reads: an indented managed key with spaces before "=" (the last one wins, so setup
+          # reads it and writes it once) and "export<tab>KEY = value" for a kept setting.
+          Add-Content -Path $envFile -Value "ADMIN_HOSTS=bot.example.com", "  POLL_INTERVAL_SECONDS  =45", "export`tDOWN_AFTER_FAILURES = 5"
           $setup = Get-ChildItem dist\*-setup.exe | Select-Object -First 1
           $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=setup2.log' -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content setup2.log | Select-Object -Last 40; throw "setup exited with $($p.ExitCode)" }
+          # A silent upgrade keeps the lines of .env it does not manage, and writes each managed key once.
+          if (-not (Select-String -Path $envFile -Pattern '^ADMIN_HOSTS=bot\.example\.com$' -Quiet)) { throw "the upgrade dropped ADMIN_HOSTS from .env" }
+          if (@(Select-String -Path $envFile -Pattern '^DISCORD_TOKEN=').Count -ne 1) { throw "DISCORD_TOKEN is not in .env exactly once" }
+          if (-not (Select-String -Path $envFile -Pattern '^POLL_INTERVAL_SECONDS=45$' -Quiet)) { throw "the upgrade did not keep POLL_INTERVAL_SECONDS=45" }
+          if (@(Select-String -Path $envFile -Pattern '^\s*(export\s+)?POLL_INTERVAL_SECONDS\s*=').Count -ne 1) { throw "POLL_INTERVAL_SECONDS is not in .env exactly once" }
+          if (-not (Select-String -Path $envFile -Pattern "^export`tDOWN_AFTER_FAILURES = 5$" -Quiet)) { throw "the upgrade dropped export DOWN_AFTER_FAILURES = 5" }
+          if (@(Select-String -Path $envFile -Pattern '^\s*(export\s+)?DOWN_AFTER_FAILURES\s*=').Count -ne 2) { throw "setup added or dropped a DOWN_AFTER_FAILURES line" }
           if (-not (Get-ScheduledTask -TaskName "FoundryVTT Discord integration update" -ErrorAction SilentlyContinue)) { throw "the upgrade dropped the update task" }
           if (-not (Select-String -Path setup2.log -Pattern 'Automatic updates currently on: 1' -Quiet)) { throw "setup did not see the update task" }
           Stop-ScheduledTask -TaskName "FoundryVTT Discord integration" -ErrorAction SilentlyContinue
