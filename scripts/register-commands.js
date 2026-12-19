@@ -8,10 +8,16 @@ try {
   const config = loadConfig();
   await registerCommands(config, commands);
 } catch (err) {
-  // Only Discord's own answer (status, code, message) is printed, never the request or the configuration.
-  const reply = err?.rawError;
-  console.error(reply?.message ?? err?.message ?? "Registering the commands failed.");
-  if (err?.status) console.error(`HTTP status: ${err.status}`);
-  if (reply?.code) console.error(`Discord error code: ${reply.code}`);
+  // Only Discord's own answer (status, code, message) is printed, never the request, the configuration or the
+  // text of any other error (an HTTP library's message could quote the Authorization header).
+  const reply = typeof err?.status === "number" ? err.rawError : undefined;
+  const status = Number.isInteger(err?.status) ? err.status : null;
+  const code = Number.isInteger(reply?.code) ? reply.code : null;
+  const systemCode = typeof err?.code === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(err.code) ? err.code : null;
+  if (typeof reply?.message === "string") console.error(`Discord refused the request: ${reply.message}`);
+  else if (err?.problems) console.error(err.message); // loadConfig: names the settings, never their values
+  else console.error(`Registering the commands failed${systemCode ? ` (${systemCode})` : ""}.`);
+  if (status !== null) console.error(`HTTP status: ${status}`);
+  if (code !== null) console.error(`Discord error code: ${code}`);
   process.exit(1);
 }
