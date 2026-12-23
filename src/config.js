@@ -168,6 +168,8 @@ export function buildConfig(env, { requireDiscord = true, baseDir = PROJECT_ROOT
     timezone,
     logLevel,
     updateNotify,
+    // On unless switched off: a card to each server on 24 December (src/christmasCard.js).
+    christmasCard: !/^(off|0|false|no)$/i.test(pick(env, "CHRISTMAS_CARD") ?? ""),
   });
 }
 
