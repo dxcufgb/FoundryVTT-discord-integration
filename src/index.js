@@ -20,6 +20,7 @@ import { announceUpdate } from "./updateNotice.js";
 import { installedVersion } from "./selfUpdate.js";
 import { postSessionSummaries, summaryFolder } from "./sessionSummaries.js";
 import { startAdmin } from "./admin/server.js";
+import { ChristmasCard } from "./christmasCard.js";
 
 /** Load configuration and state, connect to Discord, announce updates and start Foundry polling. */
 async function main() {
@@ -83,10 +84,12 @@ async function main() {
 
   let timer = null;
   let client = null;
+  let christmasCard = null;
   /** Stop polling, destroy the Discord client and exit successfully after a shutdown signal. */
   const shutdown = (signal) => {
     log.info(`Received ${signal}, shutting down.`);
     if (timer) clearInterval(timer);
+    christmasCard?.stop();
     client?.destroy();
     process.exit(0);
   };
@@ -140,6 +143,10 @@ async function main() {
     log.error(`administration page not started: ${err?.message ?? err}`);
   }
   log.debug(`Session summaries are read from ${summaryFolder(config) ?? "(no folder: FOUNDRY_DATA_PATH is not set)"}.`);
+  if (config.christmasCard) {
+    christmasCard = new ChristmasCard({ client, state, timeZone: config.timezone, log });
+    christmasCard.start();
+  }
   if (!config.foundry.dataPath) log.warn("FOUNDRY_DATA_PATH is not set: system/module update tracking and world titles are off.");
   await poll();
   timer = setInterval(poll, config.pollIntervalSeconds * 1000);

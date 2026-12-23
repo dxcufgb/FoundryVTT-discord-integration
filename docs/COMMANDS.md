@@ -24,6 +24,8 @@ Where each **message type** is posted. Types:
 - `/channel list` — show the routing for this server.
 - `/channel mention [role:@role]` — ping this role on unexpected downtime and when Foundry does not come back after a restart window. Without a role: stop pinging.
 
+On 24 December, from 09:00 (`TIMEZONE`), each server also gets one Christmas card in its `default` channel, or else in the first of its `status`, `world`, `session`, `updates` or `restart` channels. It needs **Attach Files** there. `CHRISTMAS_CARD=false` in `.env` turns it off.
+
 ## `/monitor` — admin
 
 - `/monitor enable what:<status|world|updates|all>` / `/monitor disable what:…` — turn a monitoring function on or off. With `status` off the bot keeps tracking Foundry (for `/status`) but posts nothing about downtime; with `updates` off version changes are recorded silently so they are not announced later either.
