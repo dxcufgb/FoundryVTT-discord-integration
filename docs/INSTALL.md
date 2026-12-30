@@ -135,6 +135,8 @@ TIMEZONE=Europe/Stockholm
 
 `ADMIN_PORT` (optional) turns on the password-protected [administration page](../README.md#administration-page); set the password with `sudo node scripts/admin-password.js` in the install folder (Linux) or `npm run admin-password` (Windows, from the install folder in a PowerShell started as administrator: the data folder is not open to other accounts), then restart the bot.
 
+`CHRISTMAS_CARD` (optional, on unless set to `false`): on 24 December, from 09:00 in `TIMEZONE`, the bot posts a Christmas card once in each server's `default` channel, or else in the first of its `status`, `world`, `session`, `updates` or `restart` channels. Servers without channels get none and nobody is tagged. The bot needs **Attach Files** in that channel; a failed send is tried again every ten minutes until midnight.
+
 `DISCORD_GUILD_ID` makes slash commands appear immediately instead of after up to an hour. (Right-click your server → *Copy Server ID*; needs *Developer Mode* under Discord's *Advanced* settings.) The remaining variables are described in the [README](../README.md#configuration).
 
 Check a configuration by hand: `node scripts/check-config.js [--env <file>]` validates it, probes Foundry and counts the installed systems and modules without touching Discord.

@@ -26,7 +26,7 @@ SLUG="foundryvtt-discord-integration"
 SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # What every bundle contains, besides its platform's deploy/ folder.
-COMMON=(src scripts docs package.json package-lock.json README.md LICENSE CHANGELOG.md .env.example)
+COMMON=(src assets scripts docs package.json package-lock.json README.md LICENSE CHANGELOG.md .env.example)
 
 die() { printf 'build-release: %s\n' "$*" >&2; exit 1; }
 

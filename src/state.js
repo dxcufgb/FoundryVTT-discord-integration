@@ -36,6 +36,9 @@ export function defaultState() {
     packagesSeeded: false,
     lastWindowAnnounced: null,
     notified: {},
+    // Year of the last Christmas card posted, per server id (src/christmasCard.js). Not part of `notified`,
+    // which "/updates" can clear.
+    christmasCards: {},
     // Version of the bot that last ran, to DM server admins once after an update.
     botVersion: null,
     // Where the slash commands were last registered ({ guildId: id|null, hash, version, at }), so a

@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **A Christmas card on 24 December.** From 09:00 (the bot's `TIMEZONE`) each server gets one card in its `default` channel, or else in the first of its `status`, `world`, `session`, `updates` or `restart` channels; a server without channels gets none. Nobody is tagged. The bot needs **Attach Files** there; a failed send is tried again every ten minutes until midnight. Set `CHRISTMAS_CARD=false` in `.env` to turn it off.
+
 ### Fixed
 
 - Running the installer again (Linux `install.sh`, the Windows setup, or an upgrade by hand) no longer drops settings from `.env` that it does not ask about, such as `ADMIN_PORT`, `UPDATE_NOTIFY`, `SESSION_SUMMARY_DIR` or `ADMIN_HOSTS`, or your comments: it writes the settings it asks about and keeps every other line. `LOG_LEVEL` and `DOWN_AFTER_FAILURES` also keep their value instead of going back to the default. The installers now read `.env` the way the bot does (spaces around the name, `export`, the last line wins), so a line such as `  FOUNDRY_URL = ...` or `export LOG_LEVEL=debug` is neither lost nor left behind next to the new value.
