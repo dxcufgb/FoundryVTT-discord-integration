@@ -10,13 +10,11 @@ try {
 } catch (err) {
   // Log only fixed messages and numeric/status metadata; do not print dynamic error text.
   const reply = typeof err?.status === "number" ? err.rawError : undefined;
-  const status = Number.isInteger(err?.status) ? err.status : null;
   const code = Number.isInteger(reply?.code) ? reply.code : null;
   const systemCode = typeof err?.code === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(err.code) ? err.code : null;
   if (typeof reply?.message === "string") console.error("Discord refused the request.");
   else if (err?.problems) console.error("Configuration is invalid.");
   else console.error(`Registering the commands failed${systemCode ? ` (${systemCode})` : ""}.`);
-  if (status !== null) console.error(`HTTP status: ${status}`);
-  if (code !== null) console.error(`Discord error code: ${code}`);
+  if (code !== null) console.error("Discord error code present.");
   process.exit(1);
 }
